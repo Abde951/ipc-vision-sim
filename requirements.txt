@@ -1,0 +1,6 @@
+numpy
+pillow
+onnxruntime
+pymodbus
+fastapi
+uvicorn[standard]

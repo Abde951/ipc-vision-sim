@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <title>IPC Vision Supervision</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            margin: 20px;
+            background: #0f172a;
+            color: #e2e8f0;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .card {
+            background: #1e293b;
+            border-radius: 8px;
+            padding: 14px;
+            border: 1px solid #334155;
+        }
+
+        .label {
+            font-size: 12px;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+
+        .val {
+            font-size: 24px;
+            font-weight: 700;
+            margin-top: 4px;
+        }
+
+        .ok {
+            color: #22c55e;
+        }
+
+        .nok {
+            color: #ef4444;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #1e293b;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        th,
+        td {
+            padding: 8px 12px;
+            text-align: left;
+            border-bottom: 1px solid #334155;
+            font-size: 13px;
+        }
+
+        th {
+            background: #0f172a;
+            color: #94a3b8;
+        }
+
+        img.thumb {
+            height: 48px;
+            border-radius: 4px;
+            border: 1px solid #475569;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>Industrial PC Vision — Live Supervision</h2>
+    <div class="grid">
+        <div class="card">
+            <div class="label">Latest Piece</div>
+            <div id="latest" class="val">-</div>
+        </div>
+        <div class="card">
+            <div class="label">OK / NOK Count</div>
+            <div id="counts" class="val">0 / 0</div>
+        </div>
+        <div class="card">
+            <div class="label">Cycle Time (Latest)</div>
+            <div id="latency" class="val">- ms</div>
+        </div>
+        <div class="card">
+            <div class="label">Queue / Dropped</div>
+            <div id="qd" class="val">0 / 0</div>
+        </div>
+    </div>
+    <table>
+        <thead>
+            <tr>
+                <th>Piece</th>
+                <th>Decision</th>
+                <th>Score</th>
+                <th>Total (ms)</th>
+                <th>Queue / Drop</th>
+                <th>NOK Snapshot</th>
+            </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+    </table>
+    <script>
+        let okCnt = 0, nokCnt = 0;
+        const rowsEl = document.getElementById("rows");
+
+        function renderEvent(ev, prepend = true) {
+            if (ev.decision === "OK") okCnt++; else nokCnt++;
+            const latestEl = document.getElementById("latest");
+            latestEl.textContent = `#${ev.piece_id} (${ev.decision})`;
+            latestEl.className = "val " + (ev.decision === "OK" ? "ok" : "nok");
+            document.getElementById("counts").textContent = `${okCnt} / ${nokCnt}`;
+            document.getElementById("latency").textContent = `${Number(ev.total_ms).toFixed(1)} ms`;
+            document.getElementById("qd").textContent = `${ev.queue_depth} / ${ev.dropped_count}`;
+
+            const tr = document.createElement("tr");
+            const badgeClass = ev.decision === "OK" ? "ok" : "nok";
+            const imgHtml = ev.reject_image_path
+                ? `<a href="/${ev.reject_image_path}" target="_blank"><img class="thumb" src="/${ev.reject_image_path}" /></a>`
+                : "-";
+            tr.innerHTML = `
+        <td>#${ev.piece_id} <small style="color:#94a3b8">(${ev.source_name})</small></td>
+        <td class="${badgeClass}"><strong>${ev.decision}</strong></td>
+        <td>${Number(ev.score).toFixed(3)}</td>
+        <td>${Number(ev.total_ms).toFixed(1)}</td>
+        <td>${ev.queue_depth} / ${ev.dropped_count}</td>
+        <td>${imgHtml}</td>
+      `;
+            if (prepend) rowsEl.prepend(tr); else rowsEl.appendChild(tr);
+            while (rowsEl.children.length > 25) rowsEl.removeChild(rowsEl.lastChild);
+        }
+
+        fetch("/api/recent?limit=20").then(r => r.json()).then(data => {
+            const s = data.summary || {};
+            okCnt = s.ok_total || 0;
+            nokCnt = s.nok_total || 0;
+            document.getElementById("counts").textContent = `${okCnt} / ${nokCnt}`;
+            (data.items || []).reverse().forEach(item => renderEvent(item, true));
+        });
+
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}/ws`);
+        ws.onmessage = (msg) => renderEvent(JSON.parse(msg.data), true);
+    </script>
+</body>
+
+</html>
