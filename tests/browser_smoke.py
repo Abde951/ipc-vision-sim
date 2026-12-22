@@ -34,6 +34,12 @@ def main():
         page.select_option("#primary", baseline["run_id"])
         page.select_option("#comparison", overload["run_id"])
         expect(page.get_by_text("Queue overload", exact=True)).to_be_visible()
+        expect(page.locator("#legend")).to_contain_text("Baseline · 1 piece/s")
+        expect(page.locator("#legend")).to_contain_text("Overload · 12 pieces/s")
+        expect(page.locator("#kpis")).to_contain_text("24/24 inspected · 0 dropped")
+        expect(page.locator("#kpis")).to_contain_text("11/24 inspected · 13 dropped")
+        expect(page.locator("#kpis")).to_contain_text("Model rejects among inspected pieces")
+        expect(page.locator("#kpis")).to_contain_text("excluding queue wait")
         expect(page.locator("#plot canvas")).to_be_visible()
         for metric in ("score", "nok_rate", "latency", "queue_depth", "dropped", "throughput"):
             page.select_option("#metric", metric)

@@ -65,8 +65,13 @@ summary::marker { color: #729582 }
 .kpi:first-child { border-top-color: #338568 }
 .kpi h3 { font-weight: 580; color: var(--muted); font-size: 13px }
 .kpi strong { display: block; font-size: clamp(25px, 2.4vw, 38px); line-height: 1.35; letter-spacing: -.05em; font-weight: 620; font-variant-numeric: tabular-nums }
-.kpi small, .secondary-value { color: var(--muted); font-size: 12px }
-.secondary-value { display: block; color: var(--rust); margin-top: 4px; font-weight: 550 }
+.kpi small, .metric-run-label { color: var(--muted); font-size: 12px }
+.metric-definition { display: block; margin-top: 4px }
+.metric-run { margin-top: 10px }
+.metric-run-label { display: block; font-weight: 650 }
+.comparison-run { border-top: 1px solid var(--line); padding-top: 9px }
+.comparison-run .metric-run-label, .comparison-run strong { color: var(--rust) }
+.comparison-run strong { font-size: clamp(22px, 2vw, 31px) }
 .metrics-detail { padding: 12px 17px; margin-top: 9px }
 .metrics-detail .scroll { max-height: 510px; margin-top: 9px }
 .analysis-grid { margin: 17px 0; display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(245px, 1fr); gap: 16px }

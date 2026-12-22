@@ -12,7 +12,7 @@ const metricNames = {
     dropped: "Dropped pieces", missing: "Missing outcomes", pending: "Pending outcomes",
     coverage: "Inspection coverage", nok: "NOK decisions", nok_rate: "NOK rate",
     throughput: "Inspected throughput", queue_max: "Peak queue depth",
-    p50: "P50 latency", p95: "P95 latency", p99: "P99 latency",
+    p50: "P50 latency", p95: "P95 processing time", p99: "P99 latency",
     labeled_inspected: "Inspected with ground truth", actual_ok_inspected: "Known good among inspected",
     actual_nok_inspected: "Known defects among inspected", false_rejects: "False rejects",
     missed_defects: "Missed defects", false_reject_rate: "False rejects / known good",
@@ -59,13 +59,24 @@ function utc(value) {
     return new Date(ms).toISOString().slice(0, 19).replace("T", " ");
 }
 
-function shortId(run) {
-    // Keep named experiments readable while shortening generated UUIDs in compact labels.
-    return /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(run.run_id) ? run.run_id.slice(0, 8) : run.run_id;
+function runName(run) {
+    const {pieces_per_sec: rate, jitter_brightness: jitter} = run.config || {};
+    const speed = rate === 1 ? "1 piece/s" : number(rate, 2) + " pieces/s";
+    if (rate === 1 && jitter === 0.05) return "Baseline · " + speed;
+    if (rate === 12 && jitter === 0.05) return "Overload · " + speed;
+    if (!Number.isFinite(rate)) return "Run";
+    return Number.isFinite(jitter)
+        ? speed + " · " + number(jitter * 100, 2) + "% jitter"
+        : speed;
 }
 
 function runLabel(run) {
-    return shortId(run) + " · " + utc(run.started_at) + " UTC · " + run.status;
+    return runName(run) + " · " + utc(run.started_at) + " UTC · " + run.status;
+}
+
+function coverageCounts(metrics) {
+    return number(metrics.inspected, 0) + "/" + number(metrics.generated, 0)
+        + " inspected · " + number(metrics.dropped, 0) + " dropped";
 }
 
 function setOptions(select, items, selected) {
@@ -188,17 +199,24 @@ function buildTable(headers, rows, rowHead = false) {
 
 function renderReport() {
     const [main, comparison] = report, metrics = main.metrics;
-    byId("run-context").textContent = shortId(main) + " · " + main.status + " · " + shown(main.mode).replaceAll("_", " ");
-    const notes = {
-        coverage: number(metrics.inspected) + " of " + number(metrics.generated) + " generated",
-        nok_rate: number(metrics.nok) + " of " + number(metrics.inspected) + " inspected",
+    byId("run-context").textContent = runName(main) + " · " + main.status + " · "
+        + shown(main.mode).replaceAll("_", " ");
+    const definitions = {
+        coverage: "Inspected pieces as a share of generated pieces",
+        nok_rate: "Model rejects among inspected pieces",
         throughput: "Over the run window including queue drain",
-        p95: "95th percentile of inspection time"
+        p95: "95th percentile of inspection processing time, excluding queue wait"
     };
-    const cards = Object.keys(notes).map(key => {
+    const cards = Object.entries(definitions).map(([key, definition]) => {
         const card = el("article", undefined, "kpi");
-        card.append(el("h3", metricNames[key]), el("strong", format(key, metrics[key])), el("small", notes[key]));
-        if (comparison) card.append(el("span", "Compare · " + format(key, comparison.metrics[key]), "secondary-value"));
+        card.append(el("h3", metricNames[key]), el("small", definition, "metric-definition"));
+        for (const run of [main, comparison].filter(Boolean)) {
+            const group = el("div", undefined, run === main ? "metric-run" : "metric-run comparison-run");
+            if (comparison) group.append(el("span", runName(run), "metric-run-label"));
+            group.append(el("strong", format(key, run.metrics[key])));
+            if (key === "coverage") group.append(el("small", coverageCounts(run.metrics)));
+            card.append(group);
+        }
         return card;
     });
     byId("kpis").replaceChildren(...cards);
@@ -211,11 +229,11 @@ function renderReport() {
     for (const key of configKeys) {
         rows.push([configNames[key] || key.replaceAll("_", " "), ...report.map(run => shown(run.config?.[key]))]);
     }
-    byId("metrics-table").replaceChildren(buildTable(["Measure", ...report.map(shortId)], rows, true));
-    byId("legend").replaceChildren(...report.map((run, i) => el("span", (i ? "Compare · " : "Primary · ") + shortId(run))));
+    byId("metrics-table").replaceChildren(buildTable(["Measure", ...report.map(runName)], rows, true));
+    byId("legend").replaceChildren(...report.map(run => el("span", runName(run))));
     byId("diagnostics").replaceChildren(...report.map(run => {
         const group = el("div", undefined, "diagnostic-group");
-        group.append(el("h3", shortId(run)));
+        group.append(el("h3", runName(run)));
         for (const finding of run.diagnostics) {
             const level = finding.level === "warning" ? "warn" : finding.level === "error" ? "alert" : "";
             const item = el("div", undefined, "finding " + level);
@@ -225,7 +243,7 @@ function renderReport() {
         if (!run.diagnostics.length) group.append(el("p", "No findings for this selection.", "empty"));
         return group;
     }));
-    setOptions(byId("record-run"), [["", "All selected runs"], ...report.map(run => [run.run_id, shortId(run)])], byId("record-run").value);
+    setOptions(byId("record-run"), [["", "All selected runs"], ...report.map(run => [run.run_id, runLabel(run)])], byId("record-run").value);
     recordRows = report.flatMap(run => run.records.map(piece => ({run, piece})))
         .sort((a, b) => String(b.piece.generated_at).localeCompare(String(a.piece.generated_at)) || b.piece.piece_id - a.piece.piece_id);
     recordPage = 0;
@@ -284,7 +302,7 @@ function renderRecords() {
         button.type = "button";
         button.addEventListener("click", () => showPiece(run, piece));
         row.insertCell().append(button);
-        [shortId(run), piece.source_name, utc(piece.generated_at)].forEach(value => row.append(el("td", value)));
+        [runName(run), piece.source_name, utc(piece.generated_at)].forEach(value => row.append(el("td", value)));
         const state = piece.decision || piece.state;
         row.insertCell().append(el("span", state, "badge " + state.toLowerCase()));
         row.append(el("td", format("score", piece.score)), el("td", format("total_ms", piece.total_ms)));
@@ -298,7 +316,7 @@ function renderTrendTable() {
     byId("trend-table").replaceChildren(buildTable(
         ["Run", "Window start (UTC)", "Elapsed (s)", "Value", "Completed", "Generated"],
         points.map(({run, point, seconds, value}) =>
-            [shortId(run), utc(point.time), number(seconds), value, point.completed, point.generated])
+            [runName(run), utc(point.time), number(seconds), value, point.completed, point.generated])
     ));
 }
 
