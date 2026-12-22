@@ -2,7 +2,7 @@ import random
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 from PIL import Image, ImageEnhance
 
@@ -34,16 +34,10 @@ class ConveyorLineSimulator:
         self.rng = random.Random(seed)
         self._piece_id = 0
 
-    def _load_with_jitter(self, path: Path) -> Image.Image:
-        img = Image.open(path).convert("RGB")
-        if self.jitter_brightness > 0:
-            factor = 1.0 + self.rng.uniform(
-                -self.jitter_brightness, self.jitter_brightness
-            )
-            img = ImageEnhance.Brightness(img).enhance(factor)
-        return img
-
-    def stream(self, max_pieces: int | None = None) -> Iterator[FrameEvent]:
+    def stream(
+        self, max_pieces: int | None = None,
+        on_trigger: Callable[[int, Path, float], None] | None = None,
+    ) -> Iterator[FrameEvent]:
         """Yields FrameEvent objects at roughly `pieces_per_sec` cadence."""
         interval = 1.0 / self.pieces_per_sec
         next_tick = time.perf_counter()
@@ -56,7 +50,15 @@ class ConveyorLineSimulator:
             trigger_ts = time.perf_counter()
             self._piece_id += 1
             path = self.rng.choice(self.image_paths)
-            img = self._load_with_jitter(path)
+            factor = 1.0
+            if self.jitter_brightness > 0:
+                factor += self.rng.uniform(-self.jitter_brightness, self.jitter_brightness)
+            if on_trigger is not None:
+                on_trigger(self._piece_id, path, factor)
+            with Image.open(path) as source:
+                img = source.convert("RGB")
+            if factor != 1.0:
+                img = ImageEnhance.Brightness(img).enhance(factor)
 
             yield FrameEvent(
                 piece_id=self._piece_id,

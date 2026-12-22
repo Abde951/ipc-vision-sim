@@ -5,3 +5,5 @@ __pycache__/
 hmi_log/inspections.db
 hmi_log/rejects/
 artifacts/
+hmi_log/inspections.db-wal
+hmi_log/inspections.db-shm

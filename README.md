@@ -1,4 +1,3 @@
-```markdown
 # Simulated Industrial PC Vision System (Anomaly Detection)
 
 A simulated real-time industrial PC (IPC) quality-inspection pipeline built around unsupervised anomaly detection (**PatchCore** on **MVTec AD** `bottle`), decoupled into four local services: conveyor simulation, ONNX inference engine, simulated Modbus TCP PLC, and live supervision / NOK traceability HMI.
@@ -19,7 +18,7 @@ A simulated real-time industrial PC (IPC) quality-inspection pipeline built arou
   ├─ ONNX Runtime batch-1 inference + stage timing (preproc / infer / postproc)
   ├─ Decision (OK / NOK via threshold) + P50 / P99 latency tracking
   ├─ Modbus TCP client ──► [plc_sim/modbus_plc.py] (127.0.0.1:5020, registers + ejector loop)
-  └─ HTTP ingest     ──► [hmi_log/app.py] (127.0.0.1:8000, SQLite + NOK snapshots + WebSocket UI)
+  └─ Local SQLite + NOK snapshots ──► [hmi_log/app.py] (live HMI + analytics)
 
 ```
 
@@ -114,6 +113,11 @@ python vision_engine/inspect_image.py
 * **Cadence, P99 Latency & Backpressure:** Batch-1 CPU inference on `PatchCore` takes roughly ~700–750 ms per image, capping sustained throughput around ~1.3–1.4 pieces/s on this hardware. Using a bounded queue (`maxsize=4`) prevents unbounded memory growth when arrival rate exceeds inference rate, tracking `queue_depth` and `dropped_count`. On a real production line, uninspected or late pieces require **fail-safe rejection** or conveyor speed/stop coordination via the PLC rather than silent software drops.
 * **Simulated Hardware vs. Factory IPC:** Physical triggers (photoelectric sensors / encoders), synchronized industrial lighting, GenICam (`GigE Vision` / `USB3 Vision`) frame acquisition, and deterministic fieldbus/PLC interlocks are simulated in software for local demonstration.
 
-```
 
-```
+## Quality analytics
+
+The local dashboard at [`/analytics`](http://127.0.0.1:8000/analytics) compares
+simulated inspection runs, shows coverage and evidence-based diagnostics, and exports
+individual piece records. Live supervision remains at [`/`](http://127.0.0.1:8000/).
+See the [analytics and experiment guide](docs/quality-analytics.md) for Windows
+commands, metric definitions, evaluation, and browser verification.
