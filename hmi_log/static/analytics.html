@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Inspection analytics · IPC Vision</title>
+    <link rel="stylesheet" href="/static/analytics.css">
+    <script defer src="/static/analytics.js"></script>
+</head>
+<body>
+    <a class="skip" href="#main">Skip to analytics</a>
+    <header class="masthead">
+        <div class="shell mast-inner">
+            <a class="brand" href="/" aria-label="IPC Vision live supervision"><span class="brand-mark" aria-hidden="true"><i></i></span>IPC Vision</a>
+            <nav aria-label="Workspace"><a href="/">Live supervision</a><a href="/analytics" aria-current="page">Analytics</a></nav>
+        </div>
+    </header>
+    <main class="shell" id="main">
+        <div class="page-heading">
+            <div><h1>Inspection analytics</h1><p>Review line performance, compare runs and trace individual pieces in this simulator.</p></div>
+            <div class="actions"><button type="button" id="refresh">Refresh</button><a id="export" class="button primary" role="link" aria-disabled="true">Export CSV <span aria-hidden="true">↓</span></a></div>
+        </div>
+        <section class="panel filters" aria-labelledby="selection-title">
+            <div class="section-head"><h2 id="selection-title">Run selection</h2><button class="text-btn" type="button" id="reset">Reset filters</button></div>
+            <div class="filter-grid">
+                <label>Primary run<select id="primary"></select></label>
+                <label>Compare with<select id="comparison"></select></label>
+                <label>From <span class="unit">(UTC)</span><input id="start" type="date"></label>
+                <label>Through <span class="unit">(UTC)</span><input id="end" type="date"></label>
+            </div>
+            <details class="config"><summary>Configuration filters <span id="active-filters"></span></summary>
+                <div class="filter-grid config-fields">
+                    <label>Model<select id="model_id"></select></label>
+                    <label>Decision threshold<select id="threshold"></select></label>
+                    <label>Line rate <span class="unit">(pieces/s)</span><select id="pieces_per_sec"></select></label>
+                    <label>Brightness jitter<select id="jitter_brightness"></select></label>
+                </div>
+            </details>
+        </section>
+        <div id="status" role="status" aria-live="polite">Loading runs…</div>
+        <noscript><p>This dashboard requires JavaScript to load inspection data.</p></noscript>
+        <div id="report" hidden>
+            <section aria-labelledby="overview-title">
+                <div class="overview-head"><h2 id="overview-title">Run overview</h2><span id="run-context" class="muted"></span></div>
+                <div class="kpi-grid" id="kpis"></div>
+                <details class="panel metrics-detail"><summary>Run metrics &amp; configuration</summary><div id="metrics-table" class="scroll"></div></details>
+            </section>
+            <div class="analysis-grid">
+                <section class="panel trends" aria-labelledby="trends-title">
+                    <div class="section-head"><h2 id="trends-title">Performance trends</h2>
+                        <label class="sr-only" for="metric">Trend metric</label><select id="metric">
+                            <option value="throughput">Throughput</option><option value="nok_rate">NOK rate</option>
+                            <option value="score">Anomaly score</option><option value="latency">Inspection latency</option>
+                            <option value="queue_depth">Queue depth</option><option value="dropped">Dropped pieces</option>
+                        </select>
+                    </div>
+                    <div id="legend" class="legend"></div>
+                    <figure><figcaption id="chart-caption"></figcaption><div id="plot"></div></figure>
+                    <details id="trend-data" class="chart-details"><summary>Chart data</summary><div class="scroll" id="trend-table"></div>
+                        <div class="pager"><button id="prev-point" type="button">Previous</button><span id="point-range"></span><button id="next-point" type="button">Next</button></div>
+                    </details>
+                </section>
+                <section class="panel diagnostics" aria-labelledby="diagnostics-title"><div class="section-head"><h2 id="diagnostics-title">Diagnostics</h2></div><div id="diagnostics"></div></section>
+            </div>
+            <section class="panel records" aria-labelledby="records-title">
+                <div class="section-head"><h2 id="records-title">Inspection records</h2><span class="muted" id="record-count"></span></div>
+                <div class="record-tools">
+                    <label>Find a piece<input type="search" id="search" placeholder="Piece ID or source name"></label>
+                    <label>Outcome<select id="outcome"><option value="">All outcomes</option><option>OK</option><option>NOK</option><option value="dropped">Dropped</option><option value="missing">Missing</option></select></label>
+                    <label>Run<select id="record-run"></select></label>
+                </div>
+                <div class="scroll"><table><caption class="sr-only">Inspection records. Select a piece to view its details.</caption>
+                    <thead><tr><th>Piece</th><th>Run</th><th>Source</th><th>Generated (UTC)</th><th>Outcome</th><th>Score</th><th>Latency</th></tr></thead><tbody id="record-body"></tbody>
+                </table></div>
+                <div class="pager"><button id="prev" type="button">Previous</button><span id="record-range" aria-live="polite"></span><button id="next" type="button">Next</button></div>
+            </section>
+        </div>
+    </main>
+    <dialog id="piece-dialog" aria-labelledby="piece-title"><div class="section-head"><h2 id="piece-title">Piece details</h2><form method="dialog"><button autofocus>Close</button></form></div>
+        <dl id="piece-fields"></dl><div id="snapshot"></div>
+    </dialog>
+</body>
+</html>

@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>IPC Vision Supervision</title>
     <style>
         body {
@@ -77,6 +78,7 @@
 
 <body>
     <h2>Industrial PC Vision — Live Supervision</h2>
+    <p><a href="/analytics" style="color:#7dd3fc">Open quality analytics</a></p>
     <div class="grid">
         <div class="card">
             <div class="label">Latest Piece</div>
@@ -109,46 +111,61 @@
         <tbody id="rows"></tbody>
     </table>
     <script>
-        let okCnt = 0, nokCnt = 0;
         const rowsEl = document.getElementById("rows");
+        let refreshing = false;
 
-        function renderEvent(ev, prepend = true) {
-            if (ev.decision === "OK") okCnt++; else nokCnt++;
-            const latestEl = document.getElementById("latest");
-            latestEl.textContent = `#${ev.piece_id} (${ev.decision})`;
-            latestEl.className = "val " + (ev.decision === "OK" ? "ok" : "nok");
-            document.getElementById("counts").textContent = `${okCnt} / ${nokCnt}`;
-            document.getElementById("latency").textContent = `${Number(ev.total_ms).toFixed(1)} ms`;
-            document.getElementById("qd").textContent = `${ev.queue_depth} / ${ev.dropped_count}`;
-
-            const tr = document.createElement("tr");
-            const badgeClass = ev.decision === "OK" ? "ok" : "nok";
-            const imgHtml = ev.reject_image_path
-                ? `<a href="/${ev.reject_image_path}" target="_blank"><img class="thumb" src="/${ev.reject_image_path}" /></a>`
-                : "-";
-            tr.innerHTML = `
-        <td>#${ev.piece_id} <small style="color:#94a3b8">(${ev.source_name})</small></td>
-        <td class="${badgeClass}"><strong>${ev.decision}</strong></td>
-        <td>${Number(ev.score).toFixed(3)}</td>
-        <td>${Number(ev.total_ms).toFixed(1)}</td>
-        <td>${ev.queue_depth} / ${ev.dropped_count}</td>
-        <td>${imgHtml}</td>
-      `;
-            if (prepend) rowsEl.prepend(tr); else rowsEl.appendChild(tr);
-            while (rowsEl.children.length > 25) rowsEl.removeChild(rowsEl.lastChild);
+        function render(data) {
+            document.getElementById("counts").textContent =
+                `${data.summary.ok_total} / ${data.summary.nok_total}`;
+            const latest = data.items[0];
+            if (latest) {
+                const latestEl = document.getElementById("latest");
+                latestEl.textContent = `#${latest.piece_id} (${latest.decision})`;
+                latestEl.className = "val " + (latest.decision === "OK" ? "ok" : "nok");
+                document.getElementById("latency").textContent = `${latest.total_ms.toFixed(1)} ms`;
+                document.getElementById("qd").textContent = `${latest.queue_depth} / ${latest.dropped_count}`;
+            }
+            rowsEl.replaceChildren(...data.items.map(ev => {
+                const tr = document.createElement("tr");
+                const values = [
+                    `#${ev.piece_id} (${ev.source_name})`, ev.decision, ev.score.toFixed(3),
+                    ev.total_ms.toFixed(1), `${ev.queue_depth} / ${ev.dropped_count}`, "—"
+                ];
+                values.forEach(value => { tr.insertCell().textContent = value; });
+                tr.cells[1].className = ev.decision === "OK" ? "ok" : "nok";
+                if (/^rejects\/[a-zA-Z0-9._-]+\.png$/.test(ev.reject_image_path || "")) {
+                    const link = document.createElement("a");
+                    const image = document.createElement("img");
+                    link.href = image.src = "/" + ev.reject_image_path;
+                    link.target = "_blank";
+                    link.rel = "noopener";
+                    image.className = "thumb";
+                    image.alt = "Rejected piece " + ev.piece_id;
+                    link.append(image);
+                    tr.cells[5].replaceChildren(link);
+                }
+                return tr;
+            }));
         }
 
-        fetch("/api/recent?limit=20").then(r => r.json()).then(data => {
-            const s = data.summary || {};
-            okCnt = s.ok_total || 0;
-            nokCnt = s.nok_total || 0;
-            document.getElementById("counts").textContent = `${okCnt} / ${nokCnt}`;
-            (data.items || []).reverse().forEach(item => renderEvent(item, true));
-        });
+        async function refresh() {
+            if (refreshing) return;
+            refreshing = true;
+            try {
+                const response = await fetch("/api/recent?limit=25");
+                if (response.ok) render(await response.json());
+            } catch (error) {
+                console.warn("Live supervision refresh failed", error);
+            } finally {
+                refreshing = false;
+            }
+        }
 
         const proto = location.protocol === "https:" ? "wss:" : "ws:";
         const ws = new WebSocket(`${proto}//${location.host}/ws`);
-        ws.onmessage = (msg) => renderEvent(JSON.parse(msg.data), true);
+        ws.onopen = ws.onmessage = refresh;
+        setInterval(refresh, 3000);
+        refresh();
     </script>
 </body>
 
