@@ -116,6 +116,8 @@ python vision_engine/inspect_image.py
 
 ## Quality analytics
 
+Quality analytics and dashboard contributed by [MOULAYID](https://github.com/MOULAYID) in [PR #1](https://github.com/Abde951/ipc-vision-sim/pull/1).
+
 The local dashboard at [`/analytics`](http://127.0.0.1:8000/analytics) compares
 simulated inspection runs, shows coverage and evidence-based diagnostics, and exports
 individual piece records. Live supervision remains at [`/`](http://127.0.0.1:8000/).
